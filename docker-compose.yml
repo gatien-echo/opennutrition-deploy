@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: opennutrition
+      POSTGRES_USER: opennutrition
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - opennutrition-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opennutrition -d opennutrition"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    image: ghcr.io/duartesantos8/opennutrition:latest
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://opennutrition:${POSTGRES_PASSWORD}@db:5432/opennutrition
+      APP_URL: https://nutrition.influence.world
+      TRUST_PROXY: "true"
+      RP_ID: nutrition.influence.world
+      RP_NAME: openNutrition
+      REGISTRATION_OPEN: "true"
+      AUTO_MIGRATE: "true"
+      OPENGYM_URL: https://gym.influence.world
+      INTEGRATION_ORIGINS: https://gym.influence.world
+      OFF_ENABLED: "true"
+      OFF_USER_AGENT: "openNutrition/0.1 (self-hosted; catering@foodandflight.world)"
+      PRIVACY_OPERATOR: "Gatien Fournier"
+      PRIVACY_CONTACT: "catering@foodandflight.world"
+      UPLOAD_DIR: /data/uploads
+    ports:
+      - "3900:3000"
+    volumes:
+      - opennutrition-uploads:/data
+
+volumes:
+  opennutrition-db:
+  opennutrition-uploads:
