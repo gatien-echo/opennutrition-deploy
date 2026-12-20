@@ -51,6 +51,39 @@ services:
       DATABASE_URL: postgres://opennutrition:${POSTGRES_PASSWORD}@db:5432/opennutrition
     command: ["sh", "-c", "sleep 25 && npm run db:migrate && npm run db:seed"]
 
+  # Catalogue complet : le seed n'apporte que 363 aliments USDA Foundation, qui
+  # ne contiennent même pas un café. On importe SR Legacy + FNDDS (~13 000
+  # aliments). Idempotent : le marqueur /data/usda.done évite de rejouer
+  # l'import à chaque déploiement.
+  import:
+    image: ghcr.io/duartesantos8/opennutrition-tools:latest
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://opennutrition:${POSTGRES_PASSWORD}@db:5432/opennutrition
+    volumes:
+      - opennutrition-imports:/data
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ -f /data/usda.done ]; then echo "import deja fait"; exit 0; fi
+        sleep 25
+        mkdir -p /app/imports && cd /app/imports
+        node -e "const fs=require('fs');const dl=async(u,f)=>{const r=await fetch(u);if(!r.ok)throw new Error(r.status);fs.writeFileSync(f,Buffer.from(await r.arrayBuffer()));console.log('ok',f)};Promise.all([dl('https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip','sr.zip'),dl('https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_json_2022-10-28.zip','fndds.zip')]).catch(e=>{console.error(e);process.exit(1)})"
+        apt-get update -qq >/dev/null 2>&1 || true
+        apt-get install -y -qq unzip >/dev/null 2>&1 || true
+        unzip -o sr.zip >/dev/null
+        unzip -o fndds.zip >/dev/null
+        cd /app
+        npm run import:usda -- /app/imports/FoodData_Central_sr_legacy_food_json_2018-04.json
+        npm run import:usda -- /app/imports/FoodData_Central_survey_food_json_2022-10-28.json
+        touch /data/usda.done
+        echo "import termine"
+
 volumes:
   opennutrition-db:
   opennutrition-uploads:
+  opennutrition-imports:
