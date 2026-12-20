@@ -39,6 +39,18 @@ services:
     volumes:
       - opennutrition-uploads:/data
 
+  # Catalogue d'aliments embarqué (363 aliments USDA + étiquettes de compléments).
+  # L'image app est un Next.js standalone : elle n'a ni npm ni tsx, seul le
+  # conteneur tools sait semer. Il tourne une fois par déploiement puis s'arrête.
+  seed:
+    image: ghcr.io/duartesantos8/opennutrition-tools:latest
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://opennutrition:${POSTGRES_PASSWORD}@db:5432/opennutrition
+    command: ["sh", "-c", "sleep 25 && npm run db:migrate && npm run db:seed"]
+
 volumes:
   opennutrition-db:
   opennutrition-uploads:
